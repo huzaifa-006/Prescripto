@@ -1010,14 +1010,18 @@
                     </div>
                 </div>
             </div>
+            {% if prescription.follow_up or prescription.rescue_rx_given %}
             <div class="follow-up-footer">
                 <div class="follow-up-left">
-                    <div><span class="title">Follow up:</span> {{ prescription.follow_up|default:"Visit after 1 month" }}</div>
+                    {% if prescription.follow_up %}
+                    <div><span class="title">Follow up:</span> {{ prescription.follow_up }}</div>
+                    {% endif %}
                     {% if prescription.rescue_rx_given %}
                     <div class="rescue-note">Dose of Rescue Rx given with IV Steroid and Nebulization</div>
                     {% endif %}
                 </div>
             </div>
+            {% endif %}
             <div class="footer">
                 <div class="note">
                     <strong>Note:</strong> This Prescription is advised on the basis of current symptoms. <br>Disease

@@ -62,7 +62,7 @@ class PrescriptionPrintViewTests(TestCase):
         self.assertContains(detail_response, "0.5")
         self.assertContains(detail_response, "1.5")
 
-    def test_prescription_print_empty_when_no_dosage_or_duration(self):
+    def test_prescription_print_dash_when_no_dosage_and_empty_when_no_duration(self):
         PrescriptionMedicine.objects.create(
             prescription=self.prescription,
             custom_medicine="Tab ALP 0.5mg",
@@ -75,7 +75,64 @@ class PrescriptionPrintViewTests(TestCase):
         self.assertIn("Tab ALP 0.5mg", content)
         self.assertNotIn("1 دن", content)
         self.assertNotIn("{{", content)
-        self.assertIn('<td class="time-cell"></td>', content)
+        self.assertIn('<td class="time-cell">-</td>', content)
+
+    def test_prescription_print_partial_dosage_keeps_dash_for_unchanged_slots(self):
+        from decimal import Decimal
+        PrescriptionMedicine.objects.create(
+            prescription=self.prescription,
+            custom_medicine="Tab Panadol",
+            morning=Decimal('1'),
+        )
+        print_response = self.client.get(
+            reverse("prescription_print", kwargs={"pk": self.prescription.pk})
+        )
+        self.assertEqual(print_response.status_code, 200)
+        print_content = print_response.content.decode("utf-8")
+        self.assertIn('<td class="time-cell">1</td>', print_content)
+        self.assertEqual(print_content.count('<td class="time-cell">-</td>'), 3)
+
+        detail_response = self.client.get(
+            reverse("prescription_detail", kwargs={"pk": self.prescription.pk})
+        )
+        self.assertEqual(detail_response.status_code, 200)
+        detail_content = detail_response.content.decode("utf-8")
+        self.assertIn('<span class="checked">1</span>', detail_content)
+        self.assertEqual(detail_content.count('<span class="">-</span>'), 3)
+
+    def test_prescription_print_hides_follow_up_when_empty(self):
+        self.prescription.follow_up = ""
+        self.prescription.save()
+
+        response = self.client.get(
+            reverse("prescription_print", kwargs={"pk": self.prescription.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Follow up:")
+        self.assertNotContains(response, "Visit after 1 month")
+
+    def test_prescription_print_shows_follow_up_when_written(self):
+        self.prescription.follow_up = "Visit after 2 weeks"
+        self.prescription.save()
+
+        response = self.client.get(
+            reverse("prescription_print", kwargs={"pk": self.prescription.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Follow up:")
+        self.assertContains(response, "Visit after 2 weeks")
+
+    def test_prescription_print_shows_rescue_rx_even_without_follow_up(self):
+        self.prescription.follow_up = ""
+        self.prescription.rescue_rx_given = True
+        self.prescription.save()
+
+        response = self.client.get(
+            reverse("prescription_print", kwargs={"pk": self.prescription.pk})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Follow up:")
+        self.assertContains(response, "Dose of Rescue Rx given with IV Steroid and Nebulization")
 
     def test_prescription_create_with_no_duration_or_timing_saves_successfully(self):
         post_data = {
@@ -228,10 +285,14 @@ class PrescriptionMedicineFormTests(TestCase):
     def test_timing_dropdowns_have_expected_choices(self):
         form = PrescriptionMedicineForm()
         expected_values = ['0', '0.5', '1', '1.5', '2', '2.5', '3']
+        expected_labels = ['-', '0.5', '1', '1.5', '2', '2.5', '3']
         for field_name in ['morning', 'afternoon', 'evening', 'night']:
             field = form.fields[field_name]
             values = [val for val, _ in field.choices]
+            labels = [label for _, label in field.choices]
             self.assertEqual(values, expected_values)
+            self.assertEqual(labels, expected_labels)
+            self.assertEqual(field.initial, '0')
             self.assertEqual(field.widget.attrs.get('class'), 'form-control timing-select')
 
     def test_timing_dropdown_values_cleaned_and_saved_correctly(self):
@@ -265,5 +326,5 @@ class PrescriptionMedicineFormTests(TestCase):
         )
         self.assertEqual(med.morning_display, "0.5")
         self.assertEqual(med.afternoon_display, "1")
-        self.assertEqual(med.evening_display, "")
+        self.assertEqual(med.evening_display, "-")
         self.assertEqual(med.night_display, "2.5")

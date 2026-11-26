@@ -268,11 +268,11 @@ class PrescriptionMedicine(models.Model):
     @staticmethod
     def format_dose(val):
         if val is None or val == '':
-            return ""
+            return "-"
         try:
             d = Decimal(str(val))
             if d == 0:
-                return ""
+                return "-"
             if d == d.to_integral():
                 return str(int(d))
             return str(d.normalize())
